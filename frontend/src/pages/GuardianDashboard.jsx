@@ -84,7 +84,11 @@ export default function GuardianDashboard() {
 
   const socket = useMemo(() => {
     if (!token) return null;
-    const socketUrl = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+    const defaultSocketUrl =
+      window.location.hostname === 'localhost'
+        ? 'http://localhost:5000'
+        : 'https://safetracker-vzvp.onrender.com';
+    const socketUrl = import.meta.env.VITE_SOCKET_URL || defaultSocketUrl;
     return io(socketUrl, { auth: { token }, transports: ['websocket', 'polling'] });
   }, [token]);
 

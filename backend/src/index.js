@@ -19,10 +19,22 @@ const eventRoutes = require('./routes/eventRoutes');
 
 const app = express();
 const server = http.createServer(app);
-const clientOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
+const allowedOrigins = (
+  process.env.CLIENT_URL || 'https://safe-tracker-ten.vercel.app,http://localhost:5173'
+)
+  .split(',')
+  .map((url) => url.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+const corsOriginCheck = (origin, callback) => {
+  if (!origin) return callback(null, true);
+  const normalized = origin.replace(/\/+$/, '');
+  if (allowedOrigins.includes(normalized)) return callback(null, true);
+  return callback(new Error(`CORS blocked for origin: ${origin}`));
+};
 
 const io = new Server(server, {
-  cors: { origin: clientOrigin, methods: ['GET', 'POST', 'PATCH'] },
+  cors: { origin: corsOriginCheck, methods: ['GET', 'POST', 'PATCH'], credentials: true },
 });
 setSocketServer(io);
 
@@ -46,7 +58,7 @@ io.on('connection', (socket) => {
 });
 
 app.use(helmet());
-app.use(cors({ origin: clientOrigin, credentials: true }));
+app.use(cors({ origin: corsOriginCheck, credentials: true }));
 app.use(express.json({ limit: '2mb' }));
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'HYTAG API' }));
