@@ -1,0 +1,11 @@
+const express = require('express');
+const { listProfiles, createProfile, updateProfile, regenerateQr, bulkImportProfiles } = require('../controllers/profileController');
+const { requireAuth } = require('../middleware/auth');
+const router = express.Router();
+router.use(requireAuth);
+router.get('/', listProfiles);
+router.post('/', createProfile);
+router.post('/bulk-import', bulkImportProfiles);
+router.patch('/:id', updateProfile);
+router.post('/:id/regenerate-qr', regenerateQr);
+module.exports = router;

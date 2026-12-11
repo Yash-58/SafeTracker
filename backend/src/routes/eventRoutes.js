@@ -1,0 +1,10 @@
+const express = require('express');
+const { createEvent, listEvents, updateEvent, getEventDashboard } = require('../controllers/eventController');
+const { requireAuth } = require('../middleware/auth');
+const router = express.Router();
+router.use(requireAuth);
+router.post('/', createEvent);
+router.get('/', listEvents);
+router.patch('/:id', updateEvent);
+router.get('/:id/dashboard', getEventDashboard);
+module.exports = router;
