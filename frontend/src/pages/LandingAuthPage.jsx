@@ -19,6 +19,7 @@ import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import HytagLogo from '../components/HytagLogo';
 import QrScannerModal from '../components/QrScannerModal';
+import DemoVideoModal from '../components/DemoVideoModal';
 
 export default function LandingAuthPage() {
   const { user, loginSuccess } = useAuth();
@@ -35,6 +36,7 @@ export default function LandingAuthPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
+  const [showDemoVideo, setShowDemoVideo] = useState(false);
 
   const openLogin = () => {
     if (user) {
@@ -184,7 +186,7 @@ export default function LandingAuthPage() {
               <ArrowRight className="w-4 h-4" />
             </button>
             <button
-              onClick={() => setShowScanner(true)}
+              onClick={() => setShowDemoVideo(true)}
               className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white border border-slate-300 hover:border-[#19A819] text-[#091809] font-semibold text-sm shadow-xs transition"
             >
               <span className="w-5 h-5 rounded-full bg-[#091809] text-white flex items-center justify-center">
@@ -502,6 +504,12 @@ export default function LandingAuthPage() {
       )}
 
       {showScanner && <QrScannerModal onClose={() => setShowScanner(false)} />}
+      {showDemoVideo && (
+        <DemoVideoModal
+          onClose={() => setShowDemoVideo(false)}
+          onGetStarted={openLogin}
+        />
+      )}
     </div>
   );
 }
