@@ -55,13 +55,6 @@ const CATEGORIES = [
   { id: 'Animals', label: 'Animals', icon: PawPrint, img: '/images/animal-safety.jpg' },
 ];
 
-const SAMPLE_ITEMS = {
-  Family: { name: 'Aarav Chauhan', tag: 'Son • Age 8', type: 'Child', detail: 'Haridwar Kumbh Group', img: '/images/family-safety.jpg' },
-  Vehicle: { name: 'Honda City', tag: 'UK 08 AB 4521', type: 'Car', detail: 'White Sedan', img: '/images/vehicle-safety.jpg' },
-  Luggage: { name: 'Blue Trolley Bag', tag: 'Samsonite • 20kg', type: 'Luggage', detail: 'Kumbh Camp 4', img: '/images/luggage-safety.jpg' },
-  Animals: { name: 'Buddy', tag: 'Dog • Labrador', type: 'Dog', detail: 'Labrador', img: '/images/animal-safety.jpg' },
-};
-
 export default function GuardianDashboard() {
   const { user, token, loginSuccess, logout } = useAuth();
   const [activeNav, setActiveNav] = useState('dashboard');
@@ -69,8 +62,9 @@ export default function GuardianDashboard() {
 
   const [profiles, setProfiles] = useState([]);
   const [reports, setReports] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState('Animals');
+  const [selectedCategory, setSelectedCategory] = useState('Family');
   const [selectedProfileId, setSelectedProfileId] = useState('');
+  const [selectedReportId, setSelectedReportId] = useState('');
   const [tokenCache, setTokenCache] = useState({});
   const [activeQrUrl, setActiveQrUrl] = useState('');
   const [modalProfile, setModalProfile] = useState(null);
@@ -131,10 +125,11 @@ export default function GuardianDashboard() {
 
   useEffect(() => {
     const raw = selectedProfileId ? tokenCache[selectedProfileId] : null;
-    const qrTarget = raw
-      ? `${window.location.origin}/scan/${raw}`
-      : `${window.location.origin}/scan/demo-${selectedCategory.toLowerCase()}`;
-
+    if (!raw) {
+      setActiveQrUrl('');
+      return;
+    }
+    const qrTarget = `${window.location.origin}/scan/${raw}`;
     QRCode.toDataURL(qrTarget, {
       width: 240,
       margin: 1,
@@ -142,7 +137,7 @@ export default function GuardianDashboard() {
     })
       .then(setActiveQrUrl)
       .catch(() => {});
-  }, [selectedProfileId, selectedCategory, tokenCache]);
+  }, [selectedProfileId, tokenCache]);
 
   const activeProfile =
     profiles.find((p) => p._id === selectedProfileId) ||
@@ -150,7 +145,7 @@ export default function GuardianDashboard() {
     null;
 
   const categoryPhoto =
-    CATEGORIES.find((c) => c.id === selectedCategory)?.img || '/images/animal-safety.jpg';
+    CATEGORIES.find((c) => c.id === selectedCategory)?.img || '/images/family-safety.jpg';
 
   const displayItem = activeProfile
     ? {
@@ -165,39 +160,37 @@ export default function GuardianDashboard() {
           year: 'numeric',
         }),
       }
-    : {
-        name: SAMPLE_ITEMS[selectedCategory].name,
-        tag: SAMPLE_ITEMS[selectedCategory].tag,
-        type: SAMPLE_ITEMS[selectedCategory].type,
-        detail: SAMPLE_ITEMS[selectedCategory].detail,
-        img: SAMPLE_ITEMS[selectedCategory].img,
-        createdAt: '10 Dec 2025',
-      };
+    : null;
 
   const handleGenerateQr = async () => {
+    if (!activeProfile) {
+      setShowAddForm(true);
+      setToast(`Enter details below to create a ${selectedCategory} profile and generate its QR code.`);
+      return;
+    }
     try {
-      if (activeProfile) {
-        const res = await api.post(`/profiles/${activeProfile._id}/regenerate-qr`);
-        setTokenCache((prev) => ({ ...prev, [activeProfile._id]: res.data.rawToken }));
-        setToast(`Fresh QR generated for ${activeProfile.fullName} (v${res.data.profile.qrVersion}).`);
-        loadData();
-      } else {
-        const sample = SAMPLE_ITEMS[selectedCategory];
-        const res = await api.post('/profiles', {
-          category: selectedCategory,
-          fullName: sample.name,
-          relationOrTag: sample.tag,
-          photoUrl: sample.img,
-        });
-        const created = res.data.profile;
-        setTokenCache((prev) => ({ ...prev, [created._id]: res.data.rawToken }));
-        setSelectedProfileId(created._id);
-        setToast(`Created & issued verified QR for ${created.fullName}!`);
-        loadData();
-      }
+      const res = await api.post(`/profiles/${activeProfile._id}/regenerate-qr`);
+      setTokenCache((prev) => ({ ...prev, [activeProfile._id]: res.data.rawToken }));
+      setToast(`Fresh QR generated for ${activeProfile.fullName} (v${res.data.profile.qrVersion}).`);
+      loadData();
     } catch (err) {
       setToast(err.response?.data?.error || 'Could not generate QR.');
     }
+  };
+
+  const handleReportStatus = async (reportId, status) => {
+    try {
+      await api.patch(`/reports/${reportId}/status`, { status });
+      setToast(`Location alert marked as ${status}.`);
+      loadData();
+    } catch (err) {
+      setToast(err.response?.data?.error || 'Could not update alert status.');
+    }
+  };
+
+  const handleOpenAlertTracker = (report) => {
+    if (report?._id) setSelectedReportId(report._id);
+    setActiveNav('history');
   };
 
   const handleCreateCustomItem = async (e) => {
@@ -355,9 +348,11 @@ export default function GuardianDashboard() {
               title="Scan Alerts"
             >
               <Bell className="w-5 h-5" />
-              <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">
-                {reports.filter((r) => r.status === 'ACTIVE').length || 2}
-              </span>
+              {reports.filter((r) => r.status === 'ACTIVE').length > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">
+                  {reports.filter((r) => r.status === 'ACTIVE').length}
+                </span>
+              )}
             </button>
 
             <button
@@ -383,6 +378,31 @@ export default function GuardianDashboard() {
 
         {/* Body */}
         <main className="flex-1 p-4 sm:p-5 space-y-5 max-w-[1400px] w-full mx-auto">
+          {/* Clickable Active Location Alert Banner */}
+          {reports.filter((r) => r.status === 'ACTIVE').length > 0 && (
+            <div
+              onClick={() => handleOpenAlertTracker(reports.find((r) => r.status === 'ACTIVE'))}
+              className="no-print cursor-pointer bg-red-50 hover:bg-red-100/80 border-2 border-red-400 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm transition"
+            >
+              <div className="flex items-center gap-3">
+                <span className="w-9 h-9 rounded-full bg-red-600 text-white flex items-center justify-center animate-pulse shrink-0">
+                  <MapPin className="w-5 h-5" />
+                </span>
+                <div>
+                  <p className="text-sm font-extrabold text-red-900">
+                    Location Alert: {reports.find((r) => r.status === 'ACTIVE')?.personId?.fullName || 'Protected Person'} QR Scanned!
+                  </p>
+                  <p className="text-xs text-red-700">
+                    Click here to track the exact location on the map and get directions to reach them.
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-red-600 text-white text-xs font-bold">
+                Track Location <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </div>
+          )}
+
           {toast && (
             <div className="no-print bg-[#E3FAE3] border border-[#28C728] rounded-xl px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#138A13]">
               <span>{toast}</span>
@@ -455,7 +475,7 @@ export default function GuardianDashboard() {
                     <div className="w-8 h-8 rounded-full bg-[#EAFCEA] text-[#19A819] flex items-center justify-center mb-1">
                       <Users className="w-4 h-4" />
                     </div>
-                    <p className="text-2xl font-extrabold text-[#091809]">{profiles.length || 3}</p>
+                    <p className="text-2xl font-extrabold text-[#091809]">{profiles.length}</p>
                     <p className="text-xs text-slate-500">Total QR Codes</p>
                   </div>
 
@@ -463,8 +483,8 @@ export default function GuardianDashboard() {
                     <div className="w-8 h-8 rounded-full bg-[#EAFCEA] text-[#19A819] flex items-center justify-center mb-1">
                       <CheckCircle2 className="w-4 h-4" />
                     </div>
-                    <p className="text-2xl font-extrabold text-[#091809]">{reports.length || 12}</p>
-                    <p className="text-xs text-slate-500">Scans Today</p>
+                    <p className="text-2xl font-extrabold text-[#091809]">{reports.length}</p>
+                    <p className="text-xs text-slate-500">Total Scans</p>
                   </div>
 
                   <div className="bg-white rounded-2xl border border-[#D5F5D5] p-4 shadow-xs text-center flex flex-col items-center justify-center">
@@ -472,17 +492,22 @@ export default function GuardianDashboard() {
                       <ShieldCheck className="w-4 h-4" />
                     </div>
                     <p className="text-2xl font-extrabold text-[#091809]">
-                      {profiles.filter((p) => p.status === 'SAFE').length || 2}
+                      {profiles.filter((p) => p.status === 'SAFE').length}
                     </p>
-                    <p className="text-xs text-slate-500">Active Items</p>
+                    <p className="text-xs text-slate-500">Safe Items</p>
                   </div>
 
-                  <div className="bg-white rounded-2xl border border-[#D5F5D5] p-4 shadow-xs text-center flex flex-col items-center justify-center">
+                  <div
+                    onClick={() => setActiveNav('history')}
+                    className="cursor-pointer bg-white rounded-2xl border border-[#D5F5D5] hover:border-[#19A819] p-4 shadow-xs text-center flex flex-col items-center justify-center transition"
+                  >
                     <div className="w-8 h-8 rounded-full bg-[#EAFCEA] text-[#19A819] flex items-center justify-center mb-1">
-                      <Star className="w-4 h-4 fill-current" />
+                      <MapPin className="w-4 h-4" />
                     </div>
-                    <p className="text-2xl font-extrabold text-[#091809]">100%</p>
-                    <p className="text-xs text-slate-500">Safe & Secure</p>
+                    <p className="text-2xl font-extrabold text-[#091809]">
+                      {reports.filter((r) => r.status === 'ACTIVE').length}
+                    </p>
+                    <p className="text-xs text-slate-500">Active Alerts</p>
                   </div>
                 </div>
               </div>
@@ -616,7 +641,7 @@ export default function GuardianDashboard() {
                           {creating ? 'Saving...' : 'Save & Generate QR'}
                         </button>
                       </form>
-                    ) : (
+                    ) : displayItem ? (
                       <div className="rounded-xl bg-[#EAFCEA]/80 border border-[#D5F5D5] p-3 flex items-center justify-between gap-2">
                         <div>
                           <p className="text-[11px] font-semibold text-[#19A819]">Your {selectedCategory}</p>
@@ -629,6 +654,11 @@ export default function GuardianDashboard() {
                           className="w-12 h-12 rounded-full object-cover border-2 border-white shadow-xs shrink-0"
                         />
                       </div>
+                    ) : (
+                      <div className="rounded-xl bg-[#F3FDF3] border border-dashed border-[#8EE08E] p-3 text-center space-y-1.5">
+                        <p className="text-xs font-semibold text-[#091809]">No {selectedCategory} added yet</p>
+                        <p className="text-[11px] text-slate-500">Click + above or Generate QR Code to add your own item.</p>
+                      </div>
                     )}
                   </div>
 
@@ -636,7 +666,7 @@ export default function GuardianDashboard() {
                     onClick={handleGenerateQr}
                     className="w-full py-2.5 rounded-full bg-gradient-to-r from-[#19A819] to-[#138A13] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95"
                   >
-                    Generate QR Code
+                    {activeProfile ? 'Regenerate QR Code' : `Add ${selectedCategory} & Generate QR`}
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -645,17 +675,27 @@ export default function GuardianDashboard() {
                 <div className="lg:col-span-3 bg-white rounded-2xl border border-[#D5F5D5] p-4 shadow-xs flex flex-col justify-between items-center text-center space-y-3">
                   <div className="w-full flex items-center justify-between">
                     <h4 className="font-bold text-sm text-[#091809]">Your QR Code</h4>
-                    <button
-                      onClick={handleDownloadQr}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-[#19A819]"
-                    >
-                      <Download className="w-3 h-3" />
-                      Download
-                    </button>
+                    {activeQrUrl && (
+                      <button
+                        onClick={handleDownloadQr}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-[#19A819]"
+                      >
+                        <Download className="w-3 h-3" />
+                        Download
+                      </button>
+                    )}
                   </div>
 
-                  <div className="relative p-3 rounded-2xl border-2 border-[#28C728]/50 bg-white">
-                    {activeQrUrl && <img src={activeQrUrl} alt="Your QR Code" className="w-36 h-36 mx-auto" />}
+                  <div className="relative p-3 rounded-2xl border-2 border-[#28C728]/50 bg-white min-h-[160px] flex items-center justify-center">
+                    {activeQrUrl ? (
+                      <img src={activeQrUrl} alt="Your QR Code" className="w-36 h-36 mx-auto" />
+                    ) : (
+                      <p className="text-xs text-slate-500 px-3">
+                        {activeProfile
+                          ? 'Click "Regenerate QR Code" to render a fresh printable QR.'
+                          : 'Add an item on the left to generate your unique HYTAG QR code.'}
+                      </p>
+                    )}
                   </div>
 
                   <p className="text-[11px] text-slate-500">
@@ -665,14 +705,16 @@ export default function GuardianDashboard() {
                   <div className="w-full grid grid-cols-2 gap-2">
                     <button
                       onClick={() => window.print()}
-                      className="inline-flex items-center justify-center gap-1 py-2 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-[#EAFCEA]"
+                      disabled={!activeQrUrl}
+                      className="inline-flex items-center justify-center gap-1 py-2 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-[#EAFCEA] disabled:opacity-50"
                     >
                       <Printer className="w-3.5 h-3.5" />
                       Print Label
                     </button>
                     <button
                       onClick={handleShareQr}
-                      className="inline-flex items-center justify-center gap-1 py-2 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-[#EAFCEA]"
+                      disabled={!activeQrUrl}
+                      className="inline-flex items-center justify-center gap-1 py-2 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-[#EAFCEA] disabled:opacity-50"
                     >
                       <Share2 className="w-3.5 h-3.5" />
                       Share QR
@@ -680,12 +722,12 @@ export default function GuardianDashboard() {
                   </div>
                 </div>
 
-                {/* Panel 3: Public Finder Preview Card with Real Photo */}
+                {/* Panel 3: Public Finder Preview Card */}
                 <div className="lg:col-span-3 bg-gradient-to-b from-[#D9FAD9] to-white rounded-2xl border border-[#D5F5D5] p-4 shadow-xs flex flex-col justify-between space-y-3">
                   <div className="flex items-center justify-between">
                     <img
-                      src={displayItem.img}
-                      alt={displayItem.name}
+                      src={displayItem?.img || categoryPhoto}
+                      alt={displayItem?.name || selectedCategory}
                       className="w-14 h-14 rounded-full object-cover border-2 border-[#28C728] shadow-xs"
                     />
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#BEEFBE] text-[11px] font-bold text-[#138A13]">
@@ -695,49 +737,51 @@ export default function GuardianDashboard() {
                   </div>
 
                   <div className="text-center space-y-0.5">
-                    <h4 className="font-bold text-base text-[#091809]">This is {displayItem.name}</h4>
-                    <p className="text-[11px] text-slate-600">Registered on HYTAG</p>
+                    <h4 className="font-bold text-base text-[#091809]">
+                      {displayItem ? `This is ${displayItem.name}` : 'Finder Page Preview'}
+                    </h4>
+                    <p className="text-[11px] text-slate-600">
+                      {displayItem ? 'Registered on HYTAG' : 'Add an item to preview its live finder card'}
+                    </p>
                     <p className="text-xs font-bold text-[#091809] pt-1">How would you like to help?</p>
                   </div>
 
                   <div className="space-y-2">
-                    <a
-                      href={`/scan/${
-                        selectedProfileId && tokenCache[selectedProfileId]
-                          ? tokenCache[selectedProfileId]
-                          : `demo-${selectedCategory.toLowerCase()}`
-                      }`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full bg-white border border-[#D5F5D5] rounded-xl px-3 py-2 flex items-center justify-between text-left hover:border-[#19A819] transition"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span className="w-7 h-7 rounded-full bg-[#19A819] text-white flex items-center justify-center">
-                          <Phone className="w-3.5 h-3.5" />
-                        </span>
-                        <div>
-                          <p className="text-xs font-bold text-[#091809]">Open Finder Page in Chrome</p>
-                          <p className="text-[10px] text-slate-500">Call, WhatsApp &amp; Share Location</p>
+                    {selectedProfileId && tokenCache[selectedProfileId] ? (
+                      <a
+                        href={`/scan/${tokenCache[selectedProfileId]}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full bg-white border border-[#D5F5D5] rounded-xl px-3 py-2 flex items-center justify-between text-left hover:border-[#19A819] transition"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-7 h-7 rounded-full bg-[#19A819] text-white flex items-center justify-center">
+                            <Phone className="w-3.5 h-3.5" />
+                          </span>
+                          <div>
+                            <p className="text-xs font-bold text-[#091809]">Open Finder Page in Chrome</p>
+                            <p className="text-[10px] text-slate-500">Call, WhatsApp &amp; Share Location</p>
+                          </div>
                         </div>
-                      </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-                    </a>
-
-                    <button
-                      onClick={() => setToast('Finder message channel ready.')}
-                      className="w-full bg-white border border-[#D5F5D5] rounded-xl px-3 py-2 flex items-center justify-between text-left hover:border-[#19A819] transition"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span className="w-7 h-7 rounded-full bg-[#EAFCEA] text-[#19A819] flex items-center justify-center">
-                          <MessageSquare className="w-3.5 h-3.5" />
-                        </span>
-                        <div>
-                          <p className="text-xs font-bold text-[#091809]">WhatsApp / Message</p>
-                          <p className="text-[10px] text-slate-500">Let them know where you found them</p>
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+                      </a>
+                    ) : (
+                      <button
+                        onClick={handleGenerateQr}
+                        className="w-full bg-white border border-[#D5F5D5] rounded-xl px-3 py-2 flex items-center justify-between text-left hover:border-[#19A819] transition"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-7 h-7 rounded-full bg-[#19A819] text-white flex items-center justify-center">
+                            <Phone className="w-3.5 h-3.5" />
+                          </span>
+                          <div>
+                            <p className="text-xs font-bold text-[#091809]">Call Parent / Guardian</p>
+                            <p className="text-[10px] text-slate-500">Generate QR to test live link</p>
+                          </div>
                         </div>
-                      </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-                    </button>
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+                      </button>
+                    )}
 
                     <button
                       onClick={() => setActiveNav('history')}
@@ -748,7 +792,8 @@ export default function GuardianDashboard() {
                           <MapPin className="w-3.5 h-3.5" />
                         </span>
                         <div>
-                          <p className="text-xs font-bold text-[#091809]">Share Location (optional)</p>
+                          <p className="text-xs font-bold text-[#091809]">Track Location Alerts</p>
+                          <p className="text-[10px] text-slate-500">View pins &amp; get directions</p>
                         </div>
                       </div>
                       <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
@@ -764,45 +809,56 @@ export default function GuardianDashboard() {
                 <div className="lg:col-span-3 space-y-3">
                   <div className="bg-white rounded-2xl border border-[#D5F5D5] p-4 shadow-xs space-y-3">
                     <h4 className="font-bold text-sm text-[#091809]">Item Details</h4>
-                    <div className="flex items-center gap-3">
-                      <img
-                        src={displayItem.img}
-                        alt={displayItem.name}
-                        className="w-12 h-12 rounded-xl object-cover border border-[#D5F5D5]"
-                      />
-                      <div>
-                        <p className="font-bold text-sm text-[#091809]">{displayItem.name}</p>
-                        <p className="text-[11px] text-[#19A819] font-semibold">• Active</p>
-                        <p className="text-[10px] text-slate-400">Added on: {displayItem.createdAt}</p>
-                      </div>
-                    </div>
+                    {displayItem ? (
+                      <>
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={displayItem.img}
+                            alt={displayItem.name}
+                            className="w-12 h-12 rounded-xl object-cover border border-[#D5F5D5]"
+                          />
+                          <div>
+                            <p className="font-bold text-sm text-[#091809]">{displayItem.name}</p>
+                            <p className="text-[11px] text-[#19A819] font-semibold">• {activeProfile?.status || 'Active'}</p>
+                            <p className="text-[10px] text-slate-400">Added on: {displayItem.createdAt}</p>
+                          </div>
+                        </div>
 
-                    <div className="text-xs space-y-1 text-slate-600 border-t border-slate-100 pt-2">
-                      <div className="flex justify-between">
-                        <span>Type</span>
-                        <span className="font-semibold text-[#091809]">: {displayItem.type}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Tag / Detail</span>
-                        <span className="font-semibold text-[#091809] truncate max-w-[130px]">: {displayItem.detail}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Owner</span>
-                        <span className="font-semibold text-[#091809]">: {user?.name || 'Yash Chauhan'}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Contact</span>
-                        <span className="font-semibold text-[#091809]">: {user?.phone || '+91 98765 43210'}</span>
-                      </div>
-                    </div>
+                        <div className="text-xs space-y-1 text-slate-600 border-t border-slate-100 pt-2">
+                          <div className="flex justify-between">
+                            <span>Type</span>
+                            <span className="font-semibold text-[#091809]">: {displayItem.type}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Tag / Detail</span>
+                            <span className="font-semibold text-[#091809] truncate max-w-[130px]">: {displayItem.detail}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Owner</span>
+                            <span className="font-semibold text-[#091809]">: {user?.name}</span>
+                          </div>
+                          {user?.phone && (
+                            <div className="flex justify-between">
+                              <span>Contact</span>
+                              <span className="font-semibold text-[#091809]">: {user.phone}</span>
+                            </div>
+                          )}
+                        </div>
 
-                    <button
-                      onClick={handleShareQr}
-                      className="w-full py-1.5 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-[#EAFCEA] inline-flex items-center justify-center gap-1.5"
-                    >
-                      <Share2 className="w-3.5 h-3.5" />
-                      Share QR
-                    </button>
+                        <button
+                          onClick={handleShareQr}
+                          disabled={!activeQrUrl}
+                          className="w-full py-1.5 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-[#EAFCEA] inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                          Share QR
+                        </button>
+                      </>
+                    ) : (
+                      <p className="text-xs text-slate-500 py-4 text-center">
+                        No items registered for your account yet.
+                      </p>
+                    )}
                   </div>
 
                   <div className="bg-white rounded-2xl border border-[#D5F5D5] p-4 shadow-xs space-y-2">
@@ -815,19 +871,28 @@ export default function GuardianDashboard() {
                         See All →
                       </button>
                     </div>
-                    <div className="rounded-xl bg-[#EAFCEA]/80 border border-[#D5F5D5] p-2.5 flex items-center justify-between gap-2">
-                      <div>
-                        <p className="text-[11px] font-bold text-[#091809]">
-                          {reports[0]?.landmarkFallback || 'Scanned at Haridwar Kumbh'}
-                        </p>
-                        <p className="text-[10px] text-slate-500">
-                          {reports[0] ? new Date(reports[0].createdAt).toLocaleString() : '10 Dec 2025, 10:45 AM'}
-                        </p>
+                    {reports[0] ? (
+                      <div
+                        onClick={() => handleOpenAlertTracker(reports[0])}
+                        className="cursor-pointer rounded-xl bg-[#EAFCEA]/80 hover:bg-[#D5F5D5]/70 border border-[#D5F5D5] p-2.5 flex items-center justify-between gap-2 transition"
+                      >
+                        <div>
+                          <p className="text-[11px] font-bold text-[#091809]">
+                            {reports[0].personId?.fullName || 'Alert'}: {reports[0].landmarkFallback || 'GPS Shared'}
+                          </p>
+                          <p className="text-[10px] text-slate-500">
+                            {new Date(reports[0].createdAt).toLocaleString()}
+                          </p>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-[#19A819] text-white text-[10px] font-semibold shrink-0">
+                          Track →
+                        </span>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full bg-[#19A819] text-white text-[10px] font-semibold shrink-0">
-                        Location Shared
-                      </span>
-                    </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-500 py-2 text-center">
+                        No scan alerts yet.
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -933,11 +998,16 @@ export default function GuardianDashboard() {
             </div>
           )}
 
-          {/* SCAN HISTORY & LIVE MAP VIEW */}
+          {/* SCAN HISTORY & LIVE LOCATION TRACKER VIEW */}
           {activeNav === 'history' && (
             <div className="space-y-5">
               <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold text-[#091809]">Scan History & Live Location Map</h2>
+                <div>
+                  <h2 className="text-xl font-bold text-[#091809]">Location Alerts & Live Tracker</h2>
+                  <p className="text-xs text-slate-600">
+                    Click any location alert below to zoom the map to that exact spot and open turn-by-turn directions.
+                  </p>
+                </div>
                 <button
                   onClick={loadData}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#D5F5D5] text-xs font-semibold text-[#138A13]"
@@ -947,24 +1017,93 @@ export default function GuardianDashboard() {
                 </button>
               </div>
 
-              <LiveMap reports={reports} heightClass="h-80" />
+              <LiveMap
+                reports={reports}
+                selectedReportId={selectedReportId || reports[0]?._id}
+                heightClass="h-80"
+              />
 
               <div className="bg-white rounded-2xl border border-[#D5F5D5] p-5 space-y-3">
-                <h3 className="font-bold text-sm text-[#091809]">Recent Location Reports</h3>
+                <h3 className="font-bold text-sm text-[#091809]">Clickable Location Alerts</h3>
                 {reports.length === 0 ? (
-                  <p className="text-xs text-slate-500">No scan reports recorded yet.</p>
+                  <p className="text-xs text-slate-500 py-4 text-center">
+                    No location alerts yet. When someone scans a QR and shares their location, it will appear here immediately.
+                  </p>
                 ) : (
-                  reports.map((rep) => (
-                    <div key={rep._id} className="border border-[#D5F5D5] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div>
-                        <p className="font-bold text-[#091809]">{rep.personId?.fullName || 'Protected Item'}</p>
-                        <p className="text-slate-600">
-                          {rep.landmarkFallback || 'GPS Location'} • {new Date(rep.createdAt).toLocaleString()}
-                        </p>
+                  reports.map((rep) => {
+                    const isFocused = String(selectedReportId || reports[0]?._id) === String(rep._id);
+                    const hasCoords =
+                      rep.coordinates &&
+                      typeof rep.coordinates.lat === 'number' &&
+                      typeof rep.coordinates.lng === 'number';
+                    const directionsUrl = hasCoords
+                      ? `https://www.google.com/maps/dir/?api=1&destination=${rep.coordinates.lat},${rep.coordinates.lng}`
+                      : null;
+
+                    return (
+                      <div
+                        key={rep._id}
+                        onClick={() => setSelectedReportId(rep._id)}
+                        className={`cursor-pointer rounded-2xl p-4 border transition flex flex-wrap items-center justify-between gap-3 text-xs ${
+                          isFocused
+                            ? 'border-[#19A819] bg-[#EAFCEA]/60 shadow-xs'
+                            : 'border-[#D5F5D5] bg-white hover:border-[#8EE08E]'
+                        }`}
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <p className="font-bold text-sm text-[#091809]">
+                              {rep.personId?.fullName || 'Protected Person'}
+                            </p>
+                            <StatusBadge status={rep.status} />
+                          </div>
+                          <p className="text-slate-600">
+                            {hasCoords
+                              ? `GPS: ${rep.coordinates.lat.toFixed(5)}, ${rep.coordinates.lng.toFixed(5)}${
+                                  rep.accuracyMeters ? ` (±${rep.accuracyMeters}m)` : ''
+                                }`
+                              : 'Landmark Report'}
+                            {rep.landmarkFallback ? ` • Landmark: ${rep.landmarkFallback}` : ''}
+                            {' • '}
+                            {new Date(rep.createdAt).toLocaleString()}
+                          </p>
+                          {rep.finderNote && (
+                            <p className="text-slate-700 font-medium">Note: {rep.finderNote}</p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                          {directionsUrl && (
+                            <a
+                              href={directionsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#19A819] to-[#138A13] text-white font-bold hover:opacity-95 shadow-xs"
+                            >
+                              <MapPin className="w-3.5 h-3.5" />
+                              Reach This Point (Directions)
+                            </a>
+                          )}
+                          {rep.status === 'ACTIVE' && (
+                            <>
+                              <button
+                                onClick={() => handleReportStatus(rep._id, 'RESOLVED')}
+                                className="px-3 py-1.5 rounded-full bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
+                              >
+                                Mark Reunited
+                              </button>
+                              <button
+                                onClick={() => handleReportStatus(rep._id, 'FALSE_ALERT')}
+                                className="px-3 py-1.5 rounded-full bg-slate-200 text-slate-700 font-semibold hover:bg-slate-300"
+                              >
+                                False Alert
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
-                      <StatusBadge status={rep.status} />
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>

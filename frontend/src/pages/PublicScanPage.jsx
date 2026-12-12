@@ -41,7 +41,33 @@ export default function PublicScanPage() {
     setError('');
     api
       .get(`/scan/${token}`)
-      .then((res) => setData(res.data))
+      .then((res) => {
+        setData(res.data);
+        // If geolocation permission is already granted, automatically share the finder's location to the parent
+        if (navigator.permissions && navigator.geolocation && !String(token).startsWith('demo-')) {
+          navigator.permissions
+            .query({ name: 'geolocation' })
+            .then((perm) => {
+              if (perm.state === 'granted') {
+                navigator.geolocation.getCurrentPosition(
+                  (pos) => {
+                    const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                    setSharedCoords(coords);
+                    sendReport({
+                      coordinates: coords,
+                      accuracyMeters: Math.round(pos.coords.accuracy || 0),
+                      landmarkFallback: '',
+                      finderNote: 'Auto-shared upon QR scan',
+                    });
+                  },
+                  () => {},
+                  { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+                );
+              }
+            })
+            .catch(() => {});
+        }
+      })
       .catch((err) =>
         setError(err.response?.data?.error || 'This HYTAG QR code is invalid or has been revoked.')
       )
