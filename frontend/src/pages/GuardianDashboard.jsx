@@ -63,7 +63,7 @@ const SAMPLE_ITEMS = {
 };
 
 export default function GuardianDashboard() {
-  const { user, token, logout } = useAuth();
+  const { user, token, loginSuccess, logout } = useAuth();
   const [activeNav, setActiveNav] = useState('dashboard');
   const [mobileMenu, setMobileMenu] = useState(false);
 
@@ -75,6 +75,14 @@ export default function GuardianDashboard() {
   const [activeQrUrl, setActiveQrUrl] = useState('');
   const [modalProfile, setModalProfile] = useState(null);
   const [toast, setToast] = useState('');
+
+  // Clickable User Profile modal & edit state
+  const [userProfileOpen, setUserProfileOpen] = useState(false);
+  const [editName, setEditName] = useState(user?.name || '');
+  const [editEmail, setEditEmail] = useState(user?.email || '');
+  const [editPhone, setEditPhone] = useState(user?.phone || '');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMsg, setProfileMsg] = useState('');
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [newName, setNewName] = useState('');
@@ -353,11 +361,22 @@ export default function GuardianDashboard() {
             </button>
 
             <button
-              onClick={() => setActiveNav('settings')}
-              className="w-9 h-9 rounded-full bg-gradient-to-br from-[#19A819] to-[#138A13] text-white font-bold text-sm flex items-center justify-center shadow-xs"
-              title={user?.name}
+              onClick={() => {
+                setEditName(user?.name || '');
+                setEditEmail(user?.email || '');
+                setEditPhone(user?.phone || '');
+                setProfileMsg('');
+                setUserProfileOpen(true);
+              }}
+              className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white border border-[#D5F5D5] hover:border-[#19A819] hover:bg-[#EAFCEA]/60 transition shadow-xs"
+              title="Open User Profile"
             >
-              {initial}
+              <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#19A819] to-[#138A13] text-white font-bold text-sm flex items-center justify-center">
+                {initial}
+              </span>
+              <span className="hidden sm:inline text-xs font-bold text-[#091809]">
+                {firstName}
+              </span>
             </button>
           </div>
         </header>
@@ -870,7 +889,11 @@ export default function GuardianDashboard() {
 
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {filteredProfiles.map((p) => (
-                  <div key={p._id} className="bg-white rounded-2xl border border-[#D5F5D5] p-5 shadow-xs space-y-3">
+                  <div
+                    key={p._id}
+                    onClick={() => { setSelectedProfileId(p._id); setModalProfile(p); }}
+                    className="cursor-pointer bg-white rounded-2xl border border-[#D5F5D5] hover:border-[#28C728] hover:shadow-md transition p-5 shadow-xs space-y-3"
+                  >
                     <div className="flex items-start justify-between">
                       <div>
                         <span className="text-[11px] font-bold text-[#19A819] uppercase">{p.category || 'Family'}</span>
@@ -879,7 +902,7 @@ export default function GuardianDashboard() {
                       </div>
                       <StatusBadge status={p.status} />
                     </div>
-                    <div className="flex gap-2 pt-2 border-t border-slate-100">
+                    <div className="flex gap-2 pt-2 border-t border-slate-100" onClick={(e) => e.stopPropagation()}>
                       <button
                         onClick={() => { setSelectedProfileId(p._id); setModalProfile(p); }}
                         className="px-3 py-1.5 rounded-full bg-[#EAFCEA] text-[#138A13] text-xs font-semibold"
@@ -949,21 +972,35 @@ export default function GuardianDashboard() {
 
           {/* SETTINGS / HELP */}
           {['settings', 'help'].includes(activeNav) && (
-            <div className="bg-white rounded-2xl border border-[#D5F5D5] p-6 max-w-2xl space-y-3">
+            <div className="bg-white rounded-2xl border border-[#D5F5D5] p-6 max-w-2xl space-y-4">
               <h2 className="text-xl font-bold text-[#091809]">
-                {activeNav === 'settings' ? 'Account & Privacy Settings' : 'HYTAG Help & Emergency Support'}
+                {activeNav === 'settings' ? 'Account & Profile Settings' : 'HYTAG Help & Emergency Support'}
               </h2>
               <p className="text-sm text-slate-600">
-                Signed in as <strong>{user?.name}</strong> ({user?.email || user?.phone}).
+                Signed in as <strong>{user?.name}</strong> ({user?.email || user?.phone}) • Role: <strong>{user?.role}</strong>.
                 HYTAG stores only SHA-256 hashes of your QR tokens and automatically expires finder location drops after 4 hours.
               </p>
-              <a
-                href="tel:112"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-red-600 text-white text-xs font-bold"
-              >
-                <Phone className="w-3.5 h-3.5" />
-                Emergency Helpline: 112
-              </a>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  onClick={() => {
+                    setEditName(user?.name || '');
+                    setEditEmail(user?.email || '');
+                    setEditPhone(user?.phone || '');
+                    setProfileMsg('');
+                    setUserProfileOpen(true);
+                  }}
+                  className="px-4 py-2 rounded-full bg-[#19A819] text-white text-xs font-bold hover:opacity-95"
+                >
+                  Edit User Profile
+                </button>
+                <a
+                  href="tel:112"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-red-600 text-white text-xs font-bold"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  Emergency Helpline: 112
+                </a>
+              </div>
             </div>
           )}
         </main>
@@ -993,6 +1030,109 @@ export default function GuardianDashboard() {
           rawToken={tokenCache[modalProfile._id]}
           onClose={() => setModalProfile(null)}
         />
+      )}
+
+      {/* Clickable User Profile Modal */}
+      {userProfileOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-[#BEEFBE]">
+            <div className="flex items-center justify-between px-6 py-4 bg-[#061408] text-white">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#28C728] to-[#19A819] flex items-center justify-center font-extrabold text-base">
+                  {initial}
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm leading-tight">{user?.name}</h3>
+                  <span className="text-[11px] text-[#4ADE4A] font-semibold">{user?.role}</span>
+                </div>
+              </div>
+              <button
+                onClick={() => setUserProfileOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-white/10"
+                aria-label="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSavingProfile(true);
+                setProfileMsg('');
+                try {
+                  const res = await api.patch('/auth/me', {
+                    name: editName,
+                    email: editEmail,
+                    phone: editPhone,
+                  });
+                  loginSuccess(token, res.data.user);
+                  setProfileMsg('Profile updated successfully!');
+                } catch (err) {
+                  setProfileMsg(err.response?.data?.error || 'Could not update profile.');
+                } finally {
+                  setSavingProfile(false);
+                }
+              }}
+              className="p-6 space-y-3.5"
+            >
+              {profileMsg && (
+                <div className="p-2.5 rounded-xl bg-[#EAFCEA] border border-[#28C728] text-xs font-semibold text-[#138A13]">
+                  {profileMsg}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#19A819]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Email</label>
+                <input
+                  type="email"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#19A819]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Phone Number</label>
+                <input
+                  type="tel"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#19A819]"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-red-200 text-red-600 text-xs font-bold hover:bg-red-50"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="px-5 py-2 rounded-full bg-gradient-to-r from-[#19A819] to-[#138A13] text-white text-xs font-bold hover:opacity-95 disabled:opacity-60"
+                >
+                  {savingProfile ? 'Saving...' : 'Save Profile'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

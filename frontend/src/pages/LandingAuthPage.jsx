@@ -34,6 +34,7 @@ export default function LandingAuthPage() {
   const [password, setPassword] = useState('');
   const [role, setRole] = useState('GUARDIAN');
   const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
   const [showDemoVideo, setShowDemoVideo] = useState(false);
@@ -51,6 +52,7 @@ export default function LandingAuthPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setSuccessMsg('');
     setSubmitting(true);
     try {
       if (mode === 'login') {
@@ -59,16 +61,18 @@ export default function LandingAuthPage() {
         setAuthModalOpen(false);
         navigate('/dashboard');
       } else {
-        const res = await api.post('/auth/register', {
+        await api.post('/auth/register', {
           name,
           email: email || undefined,
           phone: phone || undefined,
           password,
           role,
         });
-        loginSuccess(res.data.token, res.data.user);
-        setAuthModalOpen(false);
-        navigate('/dashboard');
+        // Do NOT auto-login after registration; switch to login view
+        setIdentifier(email || phone || '');
+        setPassword('');
+        setMode('login');
+        setSuccessMsg('Registration successful! Please login with your credentials.');
       }
     } catch (err) {
       setError(err.response?.data?.error || 'Authentication failed. Please check your credentials.');
@@ -387,7 +391,7 @@ export default function LandingAuthPage() {
               <div className="flex rounded-xl bg-[#EAFCEA] p-1">
                 <button
                   type="button"
-                  onClick={() => { setMode('login'); setError(''); }}
+                  onClick={() => { setMode('login'); setError(''); setSuccessMsg(''); }}
                   className={`flex-1 py-2 text-sm font-semibold rounded-lg transition ${
                     mode === 'login' ? 'bg-[#19A819] text-white shadow-xs' : 'text-slate-700'
                   }`}
@@ -396,7 +400,7 @@ export default function LandingAuthPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setMode('register'); setError(''); }}
+                  onClick={() => { setMode('register'); setError(''); setSuccessMsg(''); }}
                   className={`flex-1 py-2 text-sm font-semibold rounded-lg transition ${
                     mode === 'register' ? 'bg-[#19A819] text-white shadow-xs' : 'text-slate-700'
                   }`}
@@ -404,6 +408,12 @@ export default function LandingAuthPage() {
                   Register
                 </button>
               </div>
+
+              {successMsg && (
+                <div className="p-3 rounded-xl bg-[#EAFCEA] border border-[#28C728] text-xs text-[#138A13] font-semibold">
+                  {successMsg}
+                </div>
+              )}
 
               {error && (
                 <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">

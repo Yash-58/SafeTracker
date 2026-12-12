@@ -82,4 +82,30 @@ async function me(req, res) {
   }
 }
 
-module.exports = { register, login, me };
+async function updateMe(req, res) {
+  try {
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ error: 'User not found.' });
+
+    const { name, email, phone } = req.body;
+    if (name !== undefined && String(name).trim()) {
+      user.name = String(name).trim();
+    }
+    if (email !== undefined) {
+      user.email = email ? String(email).trim().toLowerCase() : undefined;
+    }
+    if (phone !== undefined) {
+      user.phone = phone ? String(phone).trim() : undefined;
+    }
+
+    await user.save();
+    return res.json({ user: sanitizeUser(user) });
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({ error: 'That email or phone is already in use.' });
+    }
+    return res.status(500).json({ error: 'Failed to update profile.' });
+  }
+}
+
+module.exports = { register, login, me, updateMe };
